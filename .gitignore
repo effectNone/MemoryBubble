@@ -1,0 +1,17 @@
+# 本地运行日志
+*.log
+
+# 本机保护名单（示例模板 protected.example.txt 仍需保留）
+/protected.txt
+
+# 旧版成品备份与临时文件
+*.bak
+*.bak-*
+*.run-backup-*.txt
+*.tmp
+
+# 编辑器与构建缓存
+.vs/
+*.user
+bin/
+obj/

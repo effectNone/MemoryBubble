@@ -1,0 +1,13 @@
+# Memory Bubble 额外保护名单（示例）
+# 使用方法：把本文件复制/重命名为 protected.txt，放在 MemoryBubble.exe 同目录，
+# 或放到 %LOCALAPPDATA%\MemoryBubble\protected.txt。每次整理前自动重新读取，无需重启程序。
+#
+# 规则：
+#   - 每行一个进程名，不区分大小写，可带 .exe，也可写完整路径（只取文件名）
+#   - # 后面到行尾是注释；空行和以 ; 开头的行会被忽略
+#   - 这里只是“额外追加”，内置核心系统兜底名单始终受保护
+#
+# 示例（按需取消注释并改成你的进程名）：
+# SomeNewGame.exe
+# NewAntiCheatService
+# MyInputMethod.exe
