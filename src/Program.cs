@@ -25,9 +25,14 @@ namespace MemoryBubble
         public bool NoElevate = false;
         public bool SelfTest = false;
         public bool FxOff = false;
+        // True only when the matching switch was passed on the command line, so saved
+        // settings stay effective for normal launches but automation can still override them.
+        public bool IntervalSecSpecified = false;
+        public bool FxOffSpecified = false;
         // Optional test/automation helpers. Defaults preserve the original behavior.
         public string MutexName = "Local\\MemBubbleNativeV5";
         public string LogDir = null;
+        public string SettingsPath = null;
         public int StartY = 96;
 
         public static Options Parse(string[] args)
@@ -38,7 +43,7 @@ namespace MemoryBubble
                 string a = args[i];
                 if (string.Equals(a, "-IntervalSec", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
-                    int v; if (int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) o.IntervalSec = v;
+                    int v; if (int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) { o.IntervalSec = v; o.IntervalSecSpecified = true; }
                 }
                 else if (string.Equals(a, "-Size", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
@@ -51,9 +56,10 @@ namespace MemoryBubble
                 else if (string.Equals(a, "-Trace", StringComparison.OrdinalIgnoreCase)) o.Trace = true;
                 else if (string.Equals(a, "-NoElevate", StringComparison.OrdinalIgnoreCase)) o.NoElevate = true;
                 else if (string.Equals(a, "-SelfTest", StringComparison.OrdinalIgnoreCase)) o.SelfTest = true;
-                else if (string.Equals(a, "-FxOff", StringComparison.OrdinalIgnoreCase)) o.FxOff = true;
+                else if (string.Equals(a, "-FxOff", StringComparison.OrdinalIgnoreCase)) { o.FxOff = true; o.FxOffSpecified = true; }
                 else if (string.Equals(a, "-MutexName", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) o.MutexName = args[++i];
                 else if (string.Equals(a, "-LogDir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) o.LogDir = args[++i];
+                else if (string.Equals(a, "-SettingsPath", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) o.SettingsPath = args[++i];
                 else if (string.Equals(a, "-StartY", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
                     int v; if (int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) o.StartY = v;

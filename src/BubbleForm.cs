@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -15,11 +16,12 @@ namespace MemoryBubble
         private readonly Options opt;
         private readonly TraceLog log;
         private readonly bool elevated;
-        private readonly int intervalSec;
+        private int intervalSec;
         private readonly int idleMs;
         private readonly int logicalSize;
         private readonly int startY;
         private readonly int selfPid;
+        private readonly string settingsPath;
 
         private int Px = 78;
         private int Canvas = 78;
@@ -81,11 +83,23 @@ namespace MemoryBubble
             opt = o;
             log = l;
             elevated = isElevated;
-            intervalSec = o.IntervalSec;
+
+            // Persisted user choices are the baseline for this instance. Defaults come from
+            // UserSettings and keep protection ON. Explicit test switches still win below.
+            settingsPath = string.IsNullOrEmpty(o.SettingsPath) ? SettingsStore.DefaultPath : Path.GetFullPath(o.SettingsPath);
+            UserSettings saved = SettingsStore.Load(settingsPath, log);
+            deepKeepGame = saved.ProtectForegroundGames;
+            allowAggressive = saved.Aggressive;
+            mode = saved.DisplayMode;
+            fxOff = !saved.ReleaseEffect;
+            noHide = !saved.AutoHide;
+            intervalSec = saved.RefreshIntervalSec;
+            if (o.IntervalSecSpecified) intervalSec = o.IntervalSec;
+            if (o.FxOffSpecified) fxOff = true;
+
             idleMs = o.IdleMs;
             logicalSize = o.Size;
             startY = o.StartY;
-            fxOff = o.FxOff;
             selfPid = Process.GetCurrentProcess().Id;
             protectSet = ProtectionPolicy.BuiltInNameSet();
 
@@ -93,7 +107,7 @@ namespace MemoryBubble
             Text = "RAM";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
-            TopMost = true;
+            TopMost = saved.TopMost;
             ShowInTaskbar = false;
             BackColor = Color.Black;
 
@@ -105,6 +119,10 @@ namespace MemoryBubble
             BuildTimers();
             BuildMenu();
             SampleForeground();
+            log.Write("settings path=" + settingsPath + " protect=" + (deepKeepGame ? "on" : "off") +
+                " aggressive=" + (allowAggressive ? "on" : "off") + " mode=" + mode +
+                " fx=" + (fxOff ? "off" : "on") + " topmost=" + (TopMost ? "on" : "off") +
+                " autohide=" + (noHide ? "off" : "on") + " rate=" + intervalSec);
         }
 
         private void BuildTimers()
@@ -376,6 +394,7 @@ namespace MemoryBubble
         {
             base.OnMouseDoubleClick(e);
             mode = (mode + 1) % 3;
+            SaveUserSettings();
             UpdateData(true);
         }
 
@@ -511,6 +530,29 @@ namespace MemoryBubble
             SyncRateUi();
         }
 
+        private UserSettings CurrentSettings()
+        {
+            UserSettings s = new UserSettings();
+            s.ProtectForegroundGames = deepKeepGame;
+            s.Aggressive = allowAggressive;
+            s.DisplayMode = mode;
+            s.ReleaseEffect = !fxOff;
+            s.TopMost = TopMost;
+            s.AutoHide = !noHide;
+            s.RefreshIntervalSec = dataTimer != null ? Math.Max(1, dataTimer.Interval / 1000) : intervalSec;
+            return s;
+        }
+
+        // Called right after every user-visible setting changes. A failed write is logged
+        // and reported once in the caller's bubble status; the in-memory choice still applies.
+        private bool SaveUserSettings()
+        {
+            bool ok;
+            try { ok = SettingsStore.Save(settingsPath, CurrentSettings(), log); }
+            catch (Exception ex) { log.Write("settings save failed: " + ex.Message, true); ok = false; }
+            return ok;
+        }
+
         private void ShowMenuStatus(string text, double seconds)
         {
             SetStatus(text, seconds);
@@ -621,14 +663,18 @@ namespace MemoryBubble
         {
             mode = m;
             SyncModeUi();
+            bool saved = SaveUserSettings();
             UpdateData(true);
+            if (!saved) ShowMenuStatus("设置未能保存（详见日志）", 2.8);
         }
 
         private void SetRefreshInterval(int sec)
         {
             dataTimer.Interval = sec * 1000;
+            intervalSec = sec;
             SyncRateUi();
-            ShowMenuStatus("刷新间隔：" + sec + " 秒", 1.6);
+            bool saved = SaveUserSettings();
+            ShowMenuStatus("刷新间隔：" + sec + " 秒" + (saved ? "" : "（未保存）"), saved ? 1.6 : 2.8);
         }
 
         private void RefreshMenuForOpening()
@@ -711,7 +757,8 @@ namespace MemoryBubble
                 }
                 deepKeepGame = miKeep.Checked;
                 SyncKeepUi();
-                ShowMenuStatus(deepKeepGame ? "保护：开" : "保护：关", 2.0);
+                bool saved = SaveUserSettings();
+                ShowMenuStatus((deepKeepGame ? "保护：开" : "保护：关") + (saved ? "" : "（未保存）"), saved ? 2.0 : 2.8);
                 log.Write("deepKeepGame=" + deepKeepGame);
             };
             miAgg = new ToolStripMenuItem("激进档（清空待命/刷脏页）：关");
@@ -720,6 +767,7 @@ namespace MemoryBubble
             {
                 allowAggressive = miAgg.Checked;
                 SyncAggUi();
+                bool saved = SaveUserSettings();
                 if (allowAggressive)
                 {
                     MessageBox.Show(
@@ -733,7 +781,7 @@ namespace MemoryBubble
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
                 }
-                ShowMenuStatus(allowAggressive ? "激进档：开" : "激进档：关", 2.0);
+                ShowMenuStatus((allowAggressive ? "激进档：开" : "激进档：关") + (saved ? "" : "（未保存）"), saved ? 2.0 : 2.8);
                 log.Write("aggressive=" + allowAggressive);
             };
             miStrategy.DropDownItems.Add(miKeep);
@@ -763,7 +811,8 @@ namespace MemoryBubble
             {
                 fxOff = !miFx.Checked;
                 SyncFxUi();
-                ShowMenuStatus(fxOff ? "释放动效：关" : "释放动效：开", 1.8);
+                bool saved = SaveUserSettings();
+                ShowMenuStatus((fxOff ? "释放动效：关" : "释放动效：开") + (saved ? "" : "（未保存）"), saved ? 1.8 : 2.8);
                 log.Write("fxOff=" + fxOff);
             };
             miDisplay.DropDownItems.Add(miFx);
@@ -774,7 +823,8 @@ namespace MemoryBubble
             {
                 TopMost = miTop.Checked;
                 SyncTopUi();
-                ShowMenuStatus(TopMost ? "总在最前：开" : "总在最前：关", 1.8);
+                bool saved = SaveUserSettings();
+                ShowMenuStatus((TopMost ? "总在最前：开" : "总在最前：关") + (saved ? "" : "（未保存）"), saved ? 1.8 : 2.8);
             };
             miDisplay.DropDownItems.Add(miTop);
 
@@ -785,7 +835,8 @@ namespace MemoryBubble
                 noHide = !miAuto.Checked;
                 SyncAutoUi();
                 if (noHide) Go(false);
-                ShowMenuStatus(noHide ? "自动收起：关" : "自动收起：开", 1.8);
+                bool saved = SaveUserSettings();
+                ShowMenuStatus((noHide ? "自动收起：关" : "自动收起：开") + (saved ? "" : "（未保存）"), saved ? 1.8 : 2.8);
             };
             miDisplay.DropDownItems.Add(miAuto);
 
